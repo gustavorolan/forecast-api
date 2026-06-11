@@ -1,0 +1,50 @@
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: toto
+      POSTGRES_USER: toto
+      POSTGRES_PASSWORD: toto
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - tsdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U toto -d toto"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://toto:toto@timescaledb:5432/toto
+      HF_HOME: /app/.hf_cache
+      # TOTO_NUM_SAMPLES: 64   # aumente para 256 para melhor qualidade (mais lento)
+    volumes:
+      - hf_cache:/app/.hf_cache
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    command: >
+      sh -c "python -m app.infrastructure.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@toto.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - timescaledb
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+volumes:
+  tsdb_data:
+  pgadmin_data:
+  hf_cache:  # modelo TOTO (~605 MB) — baixado uma vez, reutilizado nos restarts
